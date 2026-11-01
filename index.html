@@ -1034,7 +1034,7 @@
         
                     // Bỏ qua phòng hủy
                     const status = b.status || '';
-                    if (status === 'Đã hủy' || status === 'Cancelled') return;
+                    if (status === 'Khách Hủy' || status === 'Cancelled') return;
         
                     // Đọc chính xác chữ viết thường checkin/checkout từ CSDL
                     const cIn = b.checkin || b.checkIn || b.check_in;
