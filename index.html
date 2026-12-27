@@ -12,8 +12,9 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
     <!-- SheetJS (XLSX) CDN -->
     <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-    <!-- Chart.js CDN -->
-    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+    <!-- Chart.js CDN + Fallback -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"
+            onerror="this.onerror=null;this.src='https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js';"></script>
     <style>
         body { font-family: 'Inter', sans-serif; }
         .tab-btn.active { color: #2563eb; border-bottom: 2px solid #2563eb; font-weight: 700; }
@@ -31,9 +32,6 @@
             background: transparent;
         }
     </style>
-    <!-- Firebase JS SDK (v9 Compatibility) -->
-    <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
-    <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
     <!-- Firebase JS SDK (v9 Compatibility) -->
     <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js"></script>
@@ -1400,6 +1398,79 @@ function changeTablePage(type, newPage) {
             yearSel.value = (prevYear && years.includes(prevYear)) ? prevYear : nowYear;
         }
 
+        let chartRetryCount_ = 0;
+
+        function renderFallbackBarChart_(canvas, labels, values, titleText) {
+            const parent = canvas.parentElement;
+            const width = Math.max(320, (parent ? parent.clientWidth : canvas.clientWidth) || 600);
+            const height = Math.max(240, (parent ? parent.clientHeight : canvas.clientHeight) || 320);
+            const dpr = window.devicePixelRatio || 1;
+
+            canvas.width = Math.floor(width * dpr);
+            canvas.height = Math.floor(height * dpr);
+
+            const ctx = canvas.getContext('2d');
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            ctx.clearRect(0, 0, width, height);
+
+            const padLeft = 64;
+            const padRight = 16;
+            const padTop = 28;
+            const padBottom = 36;
+            const plotW = Math.max(120, width - padLeft - padRight);
+            const plotH = Math.max(100, height - padTop - padBottom);
+            const maxVal = Math.max(1, ...values);
+
+            ctx.font = '600 11px Inter, sans-serif';
+            ctx.fillStyle = '#64748b';
+            ctx.textAlign = 'right';
+            ctx.textBaseline = 'middle';
+
+            const ticks = 4;
+            for (let i = 0; i <= ticks; i++) {
+                const ratio = i / ticks;
+                const y = padTop + plotH * (1 - ratio);
+                const val = Math.round(maxVal * ratio);
+
+                ctx.strokeStyle = '#e2e8f0';
+                ctx.lineWidth = 1;
+                ctx.beginPath();
+                ctx.moveTo(padLeft, y);
+                ctx.lineTo(width - padRight, y);
+                ctx.stroke();
+
+                ctx.fillText((val / 1e6).toFixed(1) + 'M', padLeft - 8, y);
+            }
+
+            const slotW = plotW / labels.length;
+            const barW = Math.min(44, slotW * 0.62);
+
+            values.forEach((val, idx) => {
+                const barH = (val / maxVal) * plotH;
+                const x = padLeft + idx * slotW + (slotW - barW) / 2;
+                const y = padTop + plotH - barH;
+
+                ctx.fillStyle = '#2563eb';
+                ctx.beginPath();
+                if (ctx.roundRect) {
+                    ctx.roundRect(x, y, barW, barH, [6, 6, 0, 0]);
+                } else {
+                    ctx.rect(x, y, barW, barH);
+                }
+                ctx.fill();
+
+                ctx.fillStyle = '#475569';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'top';
+                ctx.fillText(labels[idx], x + barW / 2, padTop + plotH + 8);
+            });
+
+            ctx.fillStyle = '#334155';
+            ctx.textAlign = 'left';
+            ctx.textBaseline = 'top';
+            ctx.fillText(titleText + ' (chế độ dự phòng - CDN bị chặn)', padLeft, 6);
+        }
+
         function renderMonthlyRevenueChart_() {
             const tabMgmt = document.getElementById('tab-management');
             if (tabMgmt && tabMgmt.classList.contains('hidden')) return;
@@ -1408,12 +1479,6 @@ function changeTablePage(type, newPage) {
 
             const canvas = document.getElementById('monthlyRevenueChart');
             if (!canvas) return;
-
-            if (typeof Chart === 'undefined') {
-                console.warn('[CHART] Chart.js chưa tải xong, thử render lại sau...');
-                setTimeout(renderMonthlyRevenueChart_, 400);
-                return;
-            }
 
             const selectedHotel = document.getElementById('chartHotelFilter')?.value || '';
             const selectedYear = document.getElementById('chartYearSelect')?.value || String(new Date().getFullYear());
@@ -1438,7 +1503,16 @@ function changeTablePage(type, newPage) {
             const labels = ['T1', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'T8', 'T9', 'T10', 'T11', 'T12'];
             const datasetLabel = `Doanh thu năm ${selectedYear} (VNĐ)`;
 
-            // Cập nhật realtime tại chỗ nếu chart đã tồn tại
+            if (typeof Chart === 'undefined') {
+                if (chartRetryCount_ < 5) {
+                    chartRetryCount_++;
+                    setTimeout(renderMonthlyRevenueChart_, 400);
+                    return;
+                }
+                renderFallbackBarChart_(canvas, labels, monthlyTotals, datasetLabel);
+                return;
+            }
+
             if (monthlyRevenueChartInstance_) {
                 monthlyRevenueChartInstance_.data.labels = labels;
                 monthlyRevenueChartInstance_.data.datasets[0].label = datasetLabel;
