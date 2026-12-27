@@ -249,57 +249,19 @@
                                 </div>
                             </div>
 
-            <!-- 4. Bảng Danh Sách Booking (Không có Sửa/Hủy + Có Phân Trang) -->
+            <!-- 4. Quản Lý Booking (Có Sửa/Hủy cho cả User & Admin + Có Phân Trang) -->
             <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
                 <h2 class="text-lg font-bold mb-4 text-slate-800 flex items-center gap-2">
-                    <i class="fa-solid fa-table-list text-blue-600"></i> Danh Sách Booking
+                    <i class="fa-solid fa-list-check text-blue-600"></i> Quản Lý Booking
                 </h2>
                 <!-- Thanh Lọc/Tìm kiếm -->
                 <div class="grid grid-cols-1 md:grid-cols-4 gap-3 mb-4">
-                    <input type="text" id="searchKeyword" onkeyup="renderBookingTable('tabBookingTable')" placeholder="Tìm mã booking, tên khách..." class="border rounded-lg p-2 text-xs">
-                    <select id="filterHotel" onchange="renderBookingTable('tabBookingTable')" class="border rounded-lg p-2 text-xs"><option value="">Tất cả Khách Sạn</option></select>
-                    <select id="filterStatus" onchange="renderBookingTable('tabBookingTable')" class="border rounded-lg p-2 text-xs"><option value="">Tất cả Trạng Thái</option></select>
-                    <input type="date" id="filterCheckin" onchange="renderBookingTable('tabBookingTable')" class="border rounded-lg p-2 text-xs">
+                    <input type="text" id="searchKeyword" onkeyup="renderBookingTable('tabBookingTable', true)" placeholder="Tìm mã booking, tên khách..." class="border rounded-lg p-2 text-xs">
+                    <select id="filterHotel" onchange="renderBookingTable('tabBookingTable', true)" class="border rounded-lg p-2 text-xs"><option value="">Tất cả Khách Sạn</option></select>
+                    <select id="filterStatus" onchange="renderBookingTable('tabBookingTable', true)" class="border rounded-lg p-2 text-xs"><option value="">Tất cả Trạng Thái</option></select>
+                    <input type="date" id="filterCheckin" onchange="renderBookingTable('tabBookingTable', true)" class="border rounded-lg p-2 text-xs">
                 </div>
                 <!-- Bảng -->
-                <div class="overflow-x-auto">
-                    <table class="w-full text-left text-xs border-collapse">
-                        <thead class="bg-slate-100 uppercase font-semibold text-slate-600 border-b">
-                            <tr>
-                                <th class="p-2.5">Mã BK</th>
-                                <th class="p-2.5">Khách Sạn</th>
-                                <th class="p-2.5">Loại Phòng</th>
-                                <th class="p-2.5">Tên Khách</th>
-                                <th class="p-2.5">Check-in/out</th>
-                                <th class="p-2.5">Tổng Tiền</th>
-                                <th class="p-2.5">Trạng Thái</th>
-                                <th class="p-2.5">Ghi Chú</th>
-                            </tr>
-                        </thead>
-                        <tbody id="tabBookingTable" class="divide-y text-slate-700">
-                            <!-- JS Render -->
-                        </tbody>
-                    </table>
-                </div>
-                <!-- Phân Trang Tab Booking -->
-                <div id="pgBookingControls" class="flex justify-between items-center mt-4 pt-3 border-t text-xs"></div>
-            </div>
-        </div>
-
-        <!-- ==================== TAB 2: QUẢN LÝ (Admin Only) ==================== -->
-        <div id="tab-management" class="tab-page space-y-6 hidden">
-            <!-- 1. Bảng Danh Sách Booking (Có Sửa/Hủy + Có Phân Trang) -->
-            <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
-                <h2 class="text-lg font-bold mb-4 text-slate-800 flex items-center gap-2">
-                    <i class="fa-solid fa-list-check text-blue-600"></i> Quản Lý Booking (Được Sửa/Hủy)
-                </h2>
-                <!-- Thanh Lọc/Tìm kiếm -->
-                <div class="grid grid-cols-1 md:grid-cols-4 gap-3 mb-4">
-                    <input type="text" id="mgtSearchKeyword" onkeyup="renderBookingTable('tabManagementTable', true)" placeholder="Tìm mã booking, tên khách..." class="border rounded-lg p-2 text-xs">
-                    <select id="mgtFilterHotel" onchange="renderBookingTable('tabManagementTable', true)" class="border rounded-lg p-2 text-xs"><option value="">Tất cả Khách Sạn</option></select>
-                    <select id="mgtFilterStatus" onchange="renderBookingTable('tabManagementTable', true)" class="border rounded-lg p-2 text-xs"><option value="">Tất cả Trạng Thái</option></select>
-                    <input type="date" id="mgtFilterCheckin" onchange="renderBookingTable('tabManagementTable', true)" class="border rounded-lg p-2 text-xs">
-                </div>
                 <div class="overflow-x-auto">
                     <table class="w-full text-left text-xs border-collapse">
                         <thead class="bg-slate-100 uppercase font-semibold text-slate-600 border-b">
@@ -315,14 +277,17 @@
                                 <th class="p-2.5 text-center">Thao Tác</th>
                             </tr>
                         </thead>
-                        <tbody id="tabManagementTable" class="divide-y text-slate-700">
+                        <tbody id="tabBookingTable" class="divide-y text-slate-700">
                             <!-- JS Render -->
                         </tbody>
                     </table>
                 </div>
-                <!-- Phân Trang Tab Quản Lý -->
-                <div id="pgManagementControls" class="flex justify-between items-center mt-4 pt-3 border-t text-xs"></div>
+                <!-- Phân Trang Tab Booking -->
+                <div id="pgBookingControls" class="flex justify-between items-center mt-4 pt-3 border-t text-xs"></div>
             </div>
+
+        <!-- ==================== TAB 2: QUẢN LÝ (Admin Only) ==================== -->
+        <div id="tab-management" class="tab-page space-y-6 hidden">
 
             <!-- 2. Phần Báo Cáo & Doanh Thu -->
             <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
@@ -647,11 +612,10 @@
                 if (currentAuth) {
                     initAllDropdowns();
                     renderCalendar();
-                    renderBookingTable('tabBookingTable');
+                    renderBookingTable('tabBookingTable', true);
                     initDailyReportDate();
                     renderDailyReport();
                     if (currentAuth.role === 'admin') {
-                        renderBookingTable('tabManagementTable', true);
                         renderSettingsTables();
                         generateReport();
                         initDailyReportDate();
@@ -797,9 +761,8 @@
 
             if (tabName === 'booking') {
                 renderCalendar();
-                renderBookingTable('tabBookingTable');
+                renderBookingTable('tabBookingTable', true);
             } else if (tabName === 'management') {
-                renderBookingTable('tabManagementTable', true);
                 generateReport();
             } else if (tabName === 'settings') {
                 renderSettingsTables();
@@ -1246,7 +1209,7 @@ function changeTablePage(type, newPage) {
         if (typeof renderReportTable === 'function') renderReportTable();
     } else {
         currentPageBooking = newPage;
-        renderBookingTable('tabBookingTable', false);
+        renderBookingTable('tabBookingTable', true);
     }
 }
 
@@ -1300,8 +1263,7 @@ function changeTablePage(type, newPage) {
 
                 saveData();
                 closeModal('editModal');
-                renderBookingTable('tabManagementTable', true);
-                renderBookingTable('tabBookingTable');
+                renderBookingTable('tabBookingTable', true);
                 renderCalendar();
                 renderDailyReport();
                 alert('Đã cập nhật booking thành công!');
@@ -1326,8 +1288,7 @@ function changeTablePage(type, newPage) {
 
                 saveData();
                 closeModal('cancelModal');
-                renderBookingTable('tabManagementTable', true);
-                renderBookingTable('tabBookingTable');
+                renderBookingTable('tabBookingTable', true);
                 renderCalendar();
                 renderDailyReport();
                 alert('Đã hủy booking thành công!');
