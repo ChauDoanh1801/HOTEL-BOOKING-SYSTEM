@@ -12,6 +12,8 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
     <!-- SheetJS (XLSX) CDN -->
     <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+    <!-- Chart.js CDN -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
     <style>
         body { font-family: 'Inter', sans-serif; }
         .tab-btn.active { color: #2563eb; border-bottom: 2px solid #2563eb; font-weight: 700; }
@@ -289,7 +291,28 @@
 
         <!-- ==================== TAB 2: QUẢN LÝ (Admin Only) ==================== -->
         <div id="tab-management" class="tab-page space-y-6 hidden">
+            <!-- 1. Chart Doanh Thu 12 Tháng -->
+            <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+                    <div>
+                        <h2 class="text-lg font-bold text-slate-800 flex items-center gap-2">
+                            <i class="fa-solid fa-chart-column text-blue-600"></i> Biểu Đồ Doanh Thu
+                        </h2>
+                        <p class="text-xs text-slate-500 mt-0.5">Tính theo cột Tổng Tiền, loại trừ Khách Hủy và bản ghi trùng gộp</p>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2 text-xs">
+                        <select id="chartHotelFilter" onchange="renderMonthlyRevenueChart_()" class="border rounded-lg p-2 font-semibold bg-slate-50">
+                            <option value="">Tất cả Khách Sạn</option>
+                        </select>
+                        <select id="chartYearSelect" onchange="renderMonthlyRevenueChart_()" class="border rounded-lg p-2 font-semibold bg-slate-50"></select>
+                    </div>
+                </div>
+                <div class="relative h-[320px] w-full">
+                    <canvas id="monthlyRevenueChart"></canvas>
+                </div>
+            </div>
 
+            
             <!-- 2. Phần Báo Cáo & Doanh Thu -->
             <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
                 <h2 class="text-lg font-bold mb-4 text-slate-800 flex items-center gap-2">
@@ -619,6 +642,7 @@
                     if (currentAuth.role === 'admin') {
                         renderSettingsTables();
                         generateReport();
+                        renderMonthlyRevenueChart_();
                         initDailyReportDate();
                         renderDailyReport();
                     }
@@ -765,6 +789,7 @@
                 renderBookingTable('tabBookingTable', true);
             } else if (tabName === 'management') {
                 generateReport();
+                renderMonthlyRevenueChart_();
             } else if (tabName === 'settings') {
                 renderSettingsTables();
             }
@@ -1329,6 +1354,98 @@ function changeTablePage(type, newPage) {
                 const totalVal = Number(b.total);
                 return sum + (Number.isFinite(totalVal) ? totalVal : 0);
             }, 0);
+        }
+
+        let monthlyRevenueChartInstance_ = null;
+
+        function syncMonthlyChartFilters_() {
+            const hotelSel = document.getElementById('chartHotelFilter');
+            const yearSel = document.getElementById('chartYearSelect');
+            if (!hotelSel || !yearSel) return;
+
+            const prevHotel = hotelSel.value;
+            hotelSel.innerHTML =
+                `<option value="">Tất cả Khách Sạn</option>` +
+                (hotels || []).map(h => `<option value="${h.id}">${h.name}</option>`).join('');
+            if (prevHotel) hotelSel.value = prevHotel;
+
+            const currentYear = String(new Date().getFullYear());
+            const years = new Set([currentYear]);
+            (bookings || []).forEach(b => {
+                if (b && typeof b.checkin === 'string' && /^\d{4}-\d{2}-\d{2}/.test(b.checkin)) {
+                    years.add(b.checkin.slice(0, 4));
+                }
+            });
+
+            const sortedYears = Array.from(years).sort().reverse();
+            const prevYear = yearSel.value || currentYear;
+            yearSel.innerHTML = sortedYears.map(y => `<option value="${y}">Năm ${y}</option>`).join('');
+            yearSel.value = sortedYears.includes(prevYear) ? prevYear : currentYear;
+        }
+
+        function renderMonthlyRevenueChart_() {
+            const canvas = document.getElementById('monthlyRevenueChart');
+            if (!canvas || typeof Chart === 'undefined') return;
+
+            syncMonthlyChartFilters_();
+
+            const selectedHotel = document.getElementById('chartHotelFilter')?.value || '';
+            const selectedYear = document.getElementById('chartYearSelect')?.value || String(new Date().getFullYear());
+
+            const monthlyTotals = new Array(12).fill(0);
+            const eligible = getRevenueEligibleBookings_(bookings || []);
+
+            eligible.forEach(b => {
+                if (!b || !b.checkin) return;
+                if (selectedHotel && String(b.hotelId) !== String(selectedHotel)) return;
+                if (!String(b.checkin).startsWith(selectedYear + '-')) return;
+
+                const monthIdx = parseInt(String(b.checkin).slice(5, 7), 10) - 1;
+                if (monthIdx >= 0 && monthIdx < 12) {
+                    const amount = Number(b.total);
+                    monthlyTotals[monthIdx] += Number.isFinite(amount) ? amount : 0;
+                }
+            });
+
+            const labels = ['T1', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'T8', 'T9', 'T10', 'T11', 'T12'];
+
+            if (monthlyRevenueChartInstance_) {
+                monthlyRevenueChartInstance_.destroy();
+            }
+
+            monthlyRevenueChartInstance_ = new Chart(canvas.getContext('2d'), {
+                type: 'bar',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        label: `Doanh thu năm ${selectedYear} (VNĐ)`,
+                        data: monthlyTotals,
+                        backgroundColor: '#2563eb',
+                        borderRadius: 6,
+                        maxBarThickness: 44
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: {
+                            callbacks: {
+                                label: ctx => Number(ctx.raw || 0).toLocaleString('vi-VN') + ' VNĐ'
+                            }
+                        }
+                    },
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            ticks: {
+                                callback: v => Number(v).toLocaleString('vi-VN')
+                            }
+                        }
+                    }
+                }
+            });
         }
         
         function clearRptDates() {
