@@ -285,6 +285,7 @@
                 <!-- Phân Trang Tab Booking -->
                 <div id="pgBookingControls" class="flex justify-between items-center mt-4 pt-3 border-t text-xs"></div>
             </div>
+         </div>
 
         <!-- ==================== TAB 2: QUẢN LÝ (Admin Only) ==================== -->
         <div id="tab-management" class="tab-page space-y-6 hidden">
@@ -779,12 +780,10 @@
 
             const hotelOptions = `<option value="">Tất cả Khách Sạn</option>` + hotels.map(h => `<option value="${h.id}">${h.name}</option>`).join('');
             document.getElementById('filterHotel').innerHTML = hotelOptions;
-            document.getElementById('mgtFilterHotel').innerHTML = hotelOptions;
             document.getElementById('rptHotel').innerHTML = hotelOptions;
 
             const statusOptions = `<option value="">Tất cả Trạng Thái</option>` + statuses.map(s => `<option value="${s}">${s}</option>`).join('');
             document.getElementById('filterStatus').innerHTML = statusOptions;
-            document.getElementById('mgtFilterStatus').innerHTML = statusOptions;
 
             onHotelSelectChange();
         }
@@ -836,7 +835,7 @@
             onHotelSelectChange();
 
             renderCalendar();
-            renderBookingTable('tabBookingTable');
+            renderBookingTable('tabBookingTable', true);
             alert('Đã tạo Booking mới thành công!');
         }
 
@@ -1059,14 +1058,15 @@
         } 
         
         // --- RENDER TABLES & PHÂN TRANG (PAGINATION) ---
-        function renderBookingTable(targetBodyId, isManagement = false) {
-            const kw = (document.getElementById(isManagement ? 'mgtSearchKeyword' : 'searchKeyword').value || '').toLowerCase();
-            const hFilter = document.getElementById(isManagement ? 'mgtFilterHotel' : 'filterHotel').value;
-            const sFilter = document.getElementById(isManagement ? 'mgtFilterStatus' : 'filterStatus').value;
-            const cFilter = document.getElementById(isManagement ? 'mgtFilterCheckin' : 'filterCheckin').value;
+        function renderBookingTable(targetBodyId, isManagement = true) {
+            const kw = (document.getElementById('searchKeyword').value || '').toLowerCase();
+            const hFilter = document.getElementById('filterHotel').value;
+            const sFilter = document.getElementById('filterStatus').value;
+            const cFilter = document.getElementById('filterCheckin').value;
 
             let filtered = bookings.filter(b => {
-                const matchKw = b.code.toLowerCase().includes(kw) || b.guestName.toLowerCase().includes(kw);
+                if (!b) return false;
+                const matchKw = (b.code || '').toLowerCase().includes(kw) || (b.guestName || '').toLowerCase().includes(kw);
                 const matchHotel = !hFilter || b.hotelId === hFilter;
                 const matchStatus = !sFilter || b.status === sFilter;
                 const matchCheckin = !cFilter || b.checkin === cFilter;
@@ -1074,7 +1074,7 @@
             });
 
             // Xử lý Phân trang
-            let currentPage = isManagement ? currentPageMgt : currentPageBooking;
+            let currentPage = currentPageBooking;
             const totalPages = Math.ceil(filtered.length / rowsPerPage) || 1;
             if (currentPage > totalPages) currentPage = totalPages;
 
@@ -1082,6 +1082,8 @@
             const paginatedItems = filtered.slice(startIdx, startIdx + rowsPerPage);
 
             const tbody = document.getElementById(targetBodyId);
+            if (!tbody) return;
+
             if (paginatedItems.length === 0) {
                 tbody.innerHTML = `<tr><td colspan="${isManagement ? 9 : 8}" class="text-center py-6 text-slate-400">Không tìm thấy dữ liệu booking phù hợp</td></tr>`;
             } else {
@@ -1092,7 +1094,7 @@
                         <td class="p-2.5">${b.roomType}</td>
                         <td class="p-2.5 font-semibold">${b.guestName}</td>
                         <td class="p-2.5 text-[11px]">${b.checkin} ➜ ${b.checkout}</td>
-                        <td class="p-2.5 font-bold">${b.total.toLocaleString('vi-VN')}đ</td>
+                        <td class="p-2.5 font-bold">${(Number(b.total) || 0).toLocaleString('vi-VN')}đ</td>
                         <td class="p-2.5">${getStatusBadgeHtml(b.status)}</td>
                         <td class="p-2.5 text-slate-500 max-w-[150px] truncate">${b.note || '-'}</td>
                         ${isManagement ? `
@@ -1105,7 +1107,7 @@
                 `).join('');
             }
 
-            renderPaginationControls(isManagement, filtered.length, totalPages, currentPage);
+            renderPaginationControls('booking', filtered.length, totalPages, currentPage);
         }
 
 function renderPaginationControls(type, totalItems, totalPages, currentPage) {
