@@ -1335,6 +1335,39 @@ function changeTablePage(type, newPage) {
         }
 
         // --- REPORT & EXCEL EXPORT ---
+        function isCancelledBookingForRevenue_(booking) {
+            const status = String((booking && booking.status) || '')
+                .trim()
+                .toLowerCase()
+                .replace(/\s+/g, ' ');
+            return (
+                status === 'khách hủy' ||
+                status === 'khach huy' ||
+                status === 'cancelled' ||
+                status === 'canceled' ||
+                status.includes('hủy')
+            );
+        }
+
+        function isDuplicateMergedForRevenue_(booking) {
+            const note = String((booking && booking.note) || '');
+            return note.includes('DUPLICATE_OF_IDX_');
+        }
+
+        function getRevenueEligibleBookings_(list) {
+            if (!Array.isArray(list)) return [];
+            return list.filter(function(b) {
+                return b && !isCancelledBookingForRevenue_(b) && !isDuplicateMergedForRevenue_(b);
+            });
+        }
+
+        function sumBookingTotalColumn_(list) {
+            return getRevenueEligibleBookings_(list).reduce(function(sum, b) {
+                const totalVal = Number(b.total);
+                return sum + (Number.isFinite(totalVal) ? totalVal : 0);
+            }, 0);
+        }
+        
         function clearRptDates() {
             if (document.getElementById('rptMonth').value) {
                 document.getElementById('rptFromDate').value = '';
@@ -1362,44 +1395,43 @@ function changeTablePage(type, newPage) {
             });
         }
 
-function generateReport() {
-    const filtered = getFilteredReports();
+        function generateReport() {
+            const filtered = getFilteredReports();
 
-    // 1. Tính tổng doanh thu (giữ nguyên logic cũ của bạn)
-    const totalRev = filtered
-        .filter(b => !b.status.toLowerCase().includes('hủy'))
-        .reduce((sum, b) => sum + (b.total - b.discount), 0);
+            // 1. Tổng Doanh Thu Lọc Được: cộng cột Tổng Tiền (b.total), bỏ Khách Hủy & bản trùng gộp
+            const totalRev = sumBookingTotalColumn_(filtered);
 
-    document.getElementById('rptTotalRevenue').innerText = totalRev.toLocaleString('vi-VN') + ' VNĐ';
+            document.getElementById('rptTotalRevenue').innerText =
+                totalRev.toLocaleString('vi-VN') + ' VNĐ';
 
-    // 2. Xử lý phân trang cho danh sách Báo cáo
-    const totalPages = Math.ceil(filtered.length / rowsPerPage) || 1;
-    if (currentPageRevenue > totalPages) currentPageRevenue = totalPages;
+            // 2. Phân trang cho danh sách Báo cáo
+            const totalPages = Math.ceil(filtered.length / rowsPerPage) || 1;
+            if (currentPageRevenue > totalPages) currentPageRevenue = totalPages;
 
-    const startIdx = (currentPageRevenue - 1) * rowsPerPage;
-    const paginatedItems = filtered.slice(startIdx, startIdx + rowsPerPage);
+            const startIdx = (currentPageRevenue - 1) * rowsPerPage;
+            const paginatedItems = filtered.slice(startIdx, startIdx + rowsPerPage);
 
-    // 3. Hiển thị dữ liệu đã cắt trang vào tbody
-    const tbody = document.getElementById('rptTable');
-    if (paginatedItems.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="7" class="text-center py-6 text-slate-400">Không có dữ liệu báo cáo phù hợp</td></tr>`;
-    } else {
-        tbody.innerHTML = paginatedItems.map(b => `
-            <tr class="hover:bg-slate-50 border-b">
-                <td class="p-2.5 font-bold">${b.code}</td>
-                <td class="p-2.5">${b.hotelName}</td>
-                <td class="p-2.5 font-semibold">${b.guestName}</td>
-                <td class="p-2.5">${b.checkin}</td>
-                <td class="p-2.5">${b.checkout}</td>
-                <td class="p-2.5 font-bold text-blue-600">${b.total.toLocaleString('vi-VN')}đ</td>
-                <td class="p-2.5">${getStatusBadgeHtml(b.status)}</td>
-            </tr>
-        `).join('');
-    }
+            // 3. Hiển thị dữ liệu vào tbody
+            const tbody = document.getElementById('rptTable');
+            if (paginatedItems.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="7" class="text-center py-6 text-slate-400">Không có dữ liệu báo cáo phù hợp</td></tr>`;
+            } else {
+                tbody.innerHTML = paginatedItems.map(b => `
+                    <tr class="hover:bg-slate-50 border-b">
+                        <td class="p-2.5 font-bold">${b.code}</td>
+                        <td class="p-2.5">${b.hotelName}</td>
+                        <td class="p-2.5 font-semibold">${b.guestName}</td>
+                        <td class="p-2.5">${b.checkin}</td>
+                        <td class="p-2.5">${b.checkout}</td>
+                        <td class="p-2.5 font-bold text-blue-600">${(Number(b.total) || 0).toLocaleString('vi-VN')}đ</td>
+                        <td class="p-2.5">${getStatusBadgeHtml(b.status)}</td>
+                    </tr>
+                `).join('');
+            }
 
-    // 4. BƯỚC 4: Gọi hàm vẽ nút phân trang ở ngay đây
-    renderPaginationControls('revenue', filtered.length, totalPages, currentPageRevenue);
-}
+            // 4. Vẽ nút phân trang
+            renderPaginationControls('revenue', filtered.length, totalPages, currentPageRevenue);
+        }
         function exportReportExcel() {
             const filtered = getFilteredReports();
             if (filtered.length === 0) {
@@ -1407,7 +1439,11 @@ function generateReport() {
                 return;
             }
 
-            const excelData = filtered.map(b => ({
+            const eligibleBookings = getRevenueEligibleBookings_(filtered);
+            const totalRevenue = sumBookingTotalColumn_(filtered);
+            const excludedCount = filtered.length - eligibleBookings.length;
+
+            const excelData = eligibleBookings.map(b => ({
                 "Mã Booking": b.code,
                 "Tên Khách Sạn": b.hotelName,
                 "Loại Phòng": b.roomType,
@@ -1419,11 +1455,21 @@ function generateReport() {
                 "Nguồn Booking": b.source,
                 "Check-in": b.checkin,
                 "Check-out": b.checkout,
-                "Tổng Tiền": b.total,
+                "Tổng Tiền": Number(b.total) || 0,
                 "Giảm Giá": b.discount,
                 "Trạng Thái": b.status,
                 "Ghi Chú": b.note
             }));
+
+            // Dòng trống ngăn cách + dòng Tổng Doanh Thu (không gồm Khách Hủy)
+            excelData.push({});
+            excelData.push({
+                "Mã Booking": "TỔNG DOANH THU (KHÔNG GỒM KHÁCH HỦY)",
+                "Tổng Tiền": totalRevenue,
+                "Ghi Chú": excludedCount > 0
+                    ? `Đã loại trừ ${excludedCount} booking (Khách Hủy / trùng gộp)`
+                    : "Bao gồm tất cả booking trong bộ lọc"
+            });
 
             const worksheet = XLSX.utils.json_to_sheet(excelData);
             const workbook = XLSX.utils.book_new();
