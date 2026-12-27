@@ -1358,93 +1358,133 @@ function changeTablePage(type, newPage) {
 
         let monthlyRevenueChartInstance_ = null;
 
+        function extractBookingYearMonth_(checkin) {
+            if (!checkin) return null;
+            const s = String(checkin).trim();
+
+            // Dạng YYYY-MM-DD
+            let m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+            if (m) return { year: m[1], monthIndex: parseInt(m[2], 10) - 1 };
+
+            // Dạng DD/MM/YYYY
+            m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+            if (m) return { year: m[3], monthIndex: parseInt(m[2], 10) - 1 };
+
+            return null;
+        }
+
         function syncMonthlyChartFilters_() {
             const hotelSel = document.getElementById('chartHotelFilter');
             const yearSel = document.getElementById('chartYearSelect');
             if (!hotelSel || !yearSel) return;
 
             const prevHotel = hotelSel.value;
+            const hotelList = Array.isArray(hotels) ? hotels : [];
             hotelSel.innerHTML =
                 `<option value="">Tất cả Khách Sạn</option>` +
-                (hotels || []).map(h => `<option value="${h.id}">${h.name}</option>`).join('');
-            if (prevHotel) hotelSel.value = prevHotel;
+                hotelList.map(h => `<option value="${h.id}">${h.name}</option>`).join('');
+            if (prevHotel && hotelList.some(h => String(h.id) === String(prevHotel))) {
+                hotelSel.value = prevHotel;
+            }
 
-            const currentYear = String(new Date().getFullYear());
-            const years = new Set([currentYear]);
-            (bookings || []).forEach(b => {
-                if (b && typeof b.checkin === 'string' && /^\d{4}-\d{2}-\d{2}/.test(b.checkin)) {
-                    years.add(b.checkin.slice(0, 4));
-                }
+            const nowYear = String(new Date().getFullYear());
+            const yearSet = new Set([nowYear]);
+            (Array.isArray(bookings) ? bookings : []).forEach(b => {
+                const ym = extractBookingYearMonth_(b && b.checkin);
+                if (ym && ym.year) yearSet.add(ym.year);
             });
 
-            const sortedYears = Array.from(years).sort().reverse();
-            const prevYear = yearSel.value || currentYear;
-            yearSel.innerHTML = sortedYears.map(y => `<option value="${y}">Năm ${y}</option>`).join('');
-            yearSel.value = sortedYears.includes(prevYear) ? prevYear : currentYear;
+            const years = Array.from(yearSet).sort().reverse();
+            const prevYear = yearSel.value;
+            yearSel.innerHTML = years.map(y => `<option value="${y}">Năm ${y}</option>`).join('');
+            yearSel.value = (prevYear && years.includes(prevYear)) ? prevYear : nowYear;
         }
 
         function renderMonthlyRevenueChart_() {
-            const canvas = document.getElementById('monthlyRevenueChart');
-            if (!canvas || typeof Chart === 'undefined') return;
+            const tabMgmt = document.getElementById('tab-management');
+            if (tabMgmt && tabMgmt.classList.contains('hidden')) return;
 
             syncMonthlyChartFilters_();
+
+            const canvas = document.getElementById('monthlyRevenueChart');
+            if (!canvas) return;
+
+            if (typeof Chart === 'undefined') {
+                console.warn('[CHART] Chart.js chưa tải xong, thử render lại sau...');
+                setTimeout(renderMonthlyRevenueChart_, 400);
+                return;
+            }
 
             const selectedHotel = document.getElementById('chartHotelFilter')?.value || '';
             const selectedYear = document.getElementById('chartYearSelect')?.value || String(new Date().getFullYear());
 
             const monthlyTotals = new Array(12).fill(0);
-            const eligible = getRevenueEligibleBookings_(bookings || []);
+            const eligible = typeof getRevenueEligibleBookings_ === 'function'
+                ? getRevenueEligibleBookings_(bookings || [])
+                : (bookings || []).filter(b => b && !String(b.status || '').toLowerCase().includes('hủy'));
 
             eligible.forEach(b => {
-                if (!b || !b.checkin) return;
+                if (!b) return;
                 if (selectedHotel && String(b.hotelId) !== String(selectedHotel)) return;
-                if (!String(b.checkin).startsWith(selectedYear + '-')) return;
 
-                const monthIdx = parseInt(String(b.checkin).slice(5, 7), 10) - 1;
-                if (monthIdx >= 0 && monthIdx < 12) {
+                const ym = extractBookingYearMonth_(b.checkin);
+                if (!ym || ym.year !== selectedYear) return;
+                if (ym.monthIndex >= 0 && ym.monthIndex < 12) {
                     const amount = Number(b.total);
-                    monthlyTotals[monthIdx] += Number.isFinite(amount) ? amount : 0;
+                    monthlyTotals[ym.monthIndex] += Number.isFinite(amount) ? amount : 0;
                 }
             });
 
             const labels = ['T1', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'T8', 'T9', 'T10', 'T11', 'T12'];
+            const datasetLabel = `Doanh thu năm ${selectedYear} (VNĐ)`;
 
+            // Cập nhật realtime tại chỗ nếu chart đã tồn tại
             if (monthlyRevenueChartInstance_) {
-                monthlyRevenueChartInstance_.destroy();
+                monthlyRevenueChartInstance_.data.labels = labels;
+                monthlyRevenueChartInstance_.data.datasets[0].label = datasetLabel;
+                monthlyRevenueChartInstance_.data.datasets[0].data = monthlyTotals;
+                monthlyRevenueChartInstance_.update('none');
+                return;
             }
 
-            monthlyRevenueChartInstance_ = new Chart(canvas.getContext('2d'), {
-                type: 'bar',
-                data: {
-                    labels: labels,
-                    datasets: [{
-                        label: `Doanh thu năm ${selectedYear} (VNĐ)`,
-                        data: monthlyTotals,
-                        backgroundColor: '#2563eb',
-                        borderRadius: 6,
-                        maxBarThickness: 44
-                    }]
-                },
-                options: {
-                    responsive: true,
-                    maintainAspectRatio: false,
-                    plugins: {
-                        legend: { display: false },
-                        tooltip: {
-                            callbacks: {
-                                label: ctx => Number(ctx.raw || 0).toLocaleString('vi-VN') + ' VNĐ'
-                            }
-                        }
+            requestAnimationFrame(() => {
+                const ctx = canvas.getContext('2d');
+                if (!ctx || monthlyRevenueChartInstance_) return;
+
+                monthlyRevenueChartInstance_ = new Chart(ctx, {
+                    type: 'bar',
+                    data: {
+                        labels: labels,
+                        datasets: [{
+                            label: datasetLabel,
+                            data: monthlyTotals,
+                            backgroundColor: '#2563eb',
+                            borderRadius: 6,
+                            maxBarThickness: 44
+                        }]
                     },
-                    scales: {
-                        y: {
-                            beginAtZero: true,
-                            ticks: {
-                                callback: v => Number(v).toLocaleString('vi-VN')
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        animation: false,
+                        plugins: {
+                            legend: { display: false },
+                            tooltip: {
+                                callbacks: {
+                                    label: item => Number(item.raw || 0).toLocaleString('vi-VN') + ' VNĐ'
+                                }
+                            }
+                        },
+                        scales: {
+                            y: {
+                                beginAtZero: true,
+                                ticks: {
+                                    callback: value => Number(value).toLocaleString('vi-VN')
+                                }
                             }
                         }
                     }
-                }
+                });
             });
         }
         
